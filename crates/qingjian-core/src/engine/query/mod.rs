@@ -1,6 +1,21 @@
 //! 候选生成：按模式分派查询，整句转换与词级查找，位置展开。
 
-use super::*;
+use super::{
+    ENGLISH_MODE_CANDIDATES, Engine, MAX_CANDIDATES, abbreviated_count, choice_key, is_raw,
+    pattern_key, segment_longest_prefix,
+};
+use crate::candidate::{Candidate, CandidateKind, CandidateList};
+use crate::correction::{self, typo};
+use crate::engine::{Learner, Timings};
+use crate::english;
+use crate::fuzzy::Expanded;
+use crate::parser::{self, ParseError, Segmentation};
+use crate::ranking::{self, Scored};
+use crate::sentence::{self, Conversion};
+use crate::shortcut;
+use qingjian_dictionary::Match;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 mod code;
 mod english_tail;
@@ -17,15 +32,18 @@ impl Engine {
     /// 解析当前缓冲区并生成排好序的候选。**不带译文**，译文由 [`Self::annotate`] 补。
     ///
     /// 光标停在拼音中间时只按光标前的那段算候选（`ni|hao` 出 你），光标后的拼音留着，
-    /// 上屏之后接着组句；见 [`Composition::scope`]。
+    /// 上屏之后接着组句; 见 [`crate::composition::Composition::scope`].
     pub fn query(&self) -> Result<Query, ParseError> {
+        let repair = self.find_shuangpin_repair();
+        *self.repair_candidate.borrow_mut() = None;
         let mut query = match self.query_inner() {
             Ok(query) => query,
             Err(error) => {
-                if !self
-                    .custom_phrases
-                    .iter()
-                    .any(|p| p.enabled && p.code == self.composition.scope())
+                if repair.is_none()
+                    && !self
+                        .custom_phrases
+                        .iter()
+                        .any(|p| p.enabled && p.code == self.composition.scope())
                 {
                     return Err(error);
                 }
@@ -45,6 +63,12 @@ impl Engine {
         // 辅码态只出命中码的词：自定义短语没有码，不出
         if self.aux_filter().is_none() {
             self.insert_custom_phrases(&mut query.candidates.items);
+        }
+        if let Some(repair) = repair {
+            query.timings.parse += repair.timings.parse;
+            query.timings.lookup += repair.timings.lookup;
+            query.timings.rank += repair.timings.rank;
+            self.insert_repair_candidate(&mut query.candidates.items, repair);
         }
         // 给输入日志留个摘要：上屏时才知道选了什么，这里才知道看到了什么
         let pinyin = match &query.correction {
@@ -113,7 +137,7 @@ impl Engine {
     }
 
     /// 拼音侧（全拼 / 双拼 / 注音）的候选生成：整段作用域是一串读音。
-    fn query_phonetic(
+    pub(super) fn query_phonetic(
         &self,
         keys: &str,
         rest: String,

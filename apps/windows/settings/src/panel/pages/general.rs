@@ -90,6 +90,16 @@ pub(crate) fn view(settings: &Settings, context: &mut ViewContext<Settings>) -> 
                 .on_toggled(context.callback(Message::ShuangpinRawPreedit)),
         ),
         field(
+            "双拼首码修复候选",
+            "新段首码距上次敲键不足 500ms, 且前两码不能组成双拼时, 额外尝试跳过首码. \
+             默认第 1 位, 可关闭; 位置不超过 5 和每页候选数的较小值.",
+            ComboBox::new()
+                .items_source(g.shuangpin_repair_options())
+                .selected_index(Some(g.shuangpin_repair_position()))
+                .is_enabled(g.scheme().is_shuangpin())
+                .on_selection_changed(context.callback(Message::ShuangpinRepairPosition)),
+        ),
+        field(
             "五笔（86 版）",
             "与拼音方案同时开着就是混输：编码打全的五笔词在前，打不出的字直接打拼音。\
              单用五笔请把拼音方案关掉；第 5 个字母起五笔查不到东西，自动只剩拼音。\

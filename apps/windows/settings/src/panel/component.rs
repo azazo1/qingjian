@@ -58,6 +58,10 @@ impl Component for Settings {
             Message::Scheme(Some(i)) if i < general::SCHEMES.len() => {
                 self.save("general", "scheme", general::SCHEMES[i].1);
             }
+            Message::ShuangpinRepairPosition(Some(position)) => {
+                let position = position.min(self.config.general.shuangpin_repair_max_position());
+                self.save("general", "shuangpin_repair_position", position as i64);
+            }
             Message::ShuangpinRawPreedit(on) => self.save("general", "shuangpin_raw_preedit", on),
             Message::Wubi(on) => self.save("general", "wubi", if on { "wubi86" } else { "" }),
             Message::Traditional(on) => self.save("general", "traditional", on),

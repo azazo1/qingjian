@@ -122,6 +122,9 @@ impl Router {
 
     fn handle_key(&mut self, session: SessionId, event: KeyEvent) -> ServerMessage {
         self.ensure_focus(session);
+        if !event.release {
+            self.engine.note_key_event();
+        }
         self.notice = None;
         if self.translation.is_some() {
             return self.handle_translation_review(session, &event);

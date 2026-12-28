@@ -152,6 +152,9 @@ pub enum Setting {
     /// `[general] shuangpin_raw_preedit`, 勾选框: 双拼下输入框按音节显示敲的键.
     ShuangpinRawPreedit,
 
+    /// `[general] shuangpin_repair_position`, 关闭或候选位置.
+    ShuangpinRepairPosition,
+
     /// `[general] wubi`，勾选框：勾上是五笔（86 版）。与拼音同时开着就是混输。
     Wubi,
 
@@ -247,6 +250,7 @@ impl Setting {
             Self::Scheme => 20,
             Self::Traditional => 47,
             Self::ShuangpinRawPreedit => 52,
+            Self::ShuangpinRepairPosition => 78,
             Self::VerboseLog => 21,
             Self::OpenLogDirectory => 22,
             Self::CopyDiagnostics => 23,
@@ -321,6 +325,7 @@ impl Setting {
             49 => Self::Wubi,
             47 => Self::Traditional,
             52 => Self::ShuangpinRawPreedit,
+            78 => Self::ShuangpinRepairPosition,
             21 => Self::VerboseLog,
             22 => Self::OpenLogDirectory,
             23 => Self::CopyDiagnostics,
@@ -405,6 +410,7 @@ mod tests {
             Setting::Scheme,
             Setting::Wubi,
             Setting::ShuangpinRawPreedit,
+            Setting::ShuangpinRepairPosition,
             Setting::Traditional,
             Setting::VerboseLog,
             Setting::OpenLogDirectory,

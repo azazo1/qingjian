@@ -79,6 +79,29 @@ fn phonetic_schemes_match_started_syllables_and_keep_the_rest_after_a_pick() {
 }
 
 #[test]
+fn fuzzy_shuangpin_picks_consume_whole_input_syllables() {
+    let dict = Dictionary::parse("临港\tlin gang\t100\n临\tlin\t50\n").unwrap();
+    let mut engine = Engine::new(dict).with_learner(Box::new(CountingLearner(HashMap::new())));
+    engine.set_shuangpin(Some(Scheme::Xiaohe));
+    engine.set_fuzzy(FuzzyRules {
+        in_ing: true,
+        ..FuzzyRules::default()
+    });
+
+    engine.set_input("lkgh");
+    assert_eq!(commit_text(&mut engine, "临港"), "临港");
+    assert!(engine.composition().is_empty());
+    assert_eq!(engine.learner().choice_weight("linggang", "临港"), 1);
+
+    engine.set_input("lk'gh");
+    assert_eq!(commit_text(&mut engine, "临"), "");
+    assert_eq!(engine.composition().text(), "gh");
+    assert_eq!(engine.learner().choice_weight("ling", "临"), 1);
+    assert!(engine.backspace());
+    assert_eq!(engine.composition().text(), "lk'gh");
+}
+
+#[test]
 fn backspace_takes_the_selected_word_back_into_the_buffer() {
     let mut engine = engine();
     engine.set_input("kaifazhe");

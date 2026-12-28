@@ -501,6 +501,18 @@ impl Host {
                     .map_or(Scheme::Pinyin.key(), |scheme| scheme.key());
                 self.settings.set_value("general", "scheme", key);
             }
+            (Setting::ShuangpinRepairPosition, SettingValue::Index(index)) => {
+                let max = self
+                    .settings
+                    .config()
+                    .general
+                    .shuangpin_repair_max_position();
+                self.settings.set_value(
+                    "general",
+                    "shuangpin_repair_position",
+                    index.min(max) as i64,
+                );
+            }
             (Setting::ShuangpinRawPreedit, SettingValue::Bool(on)) => {
                 self.settings
                     .set_bool("general", "shuangpin_raw_preedit", on);

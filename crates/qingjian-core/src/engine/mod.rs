@@ -19,6 +19,7 @@ mod pending;
 mod privacy;
 mod query;
 mod raw;
+mod repair;
 mod session;
 mod setup;
 mod statistics;
@@ -28,9 +29,9 @@ mod vocabulary;
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use qingjian_dictionary::{AuxCodeLookup, CodeTable, Dictionary, Match, WordList};
+use qingjian_dictionary::{AuxCodeLookup, CodeTable, Dictionary, WordList};
 
 pub use alignment::Alignment;
 pub use annotation::AnnotationReport;
@@ -56,17 +57,15 @@ pub use vocabulary::{
     FRESH_UNTIL, LevelCount, NoVocabularyTracker, VocabularySummary, VocabularyTracker,
 };
 
-use crate::candidate::{Candidate, CandidateKind, CandidateList, Language};
+use crate::candidate::{Candidate, CandidateKind, Language};
 use crate::composition::Composition;
-use crate::correction::{self, Correction, TypoCosts, typo};
+use crate::correction::{self, Correction, TypoCosts};
 use crate::emoji::EmojiTable;
-use crate::english;
-use crate::fuzzy::{Expanded, FuzzyRules};
+use crate::fuzzy::FuzzyRules;
 use crate::history::InputHistory;
 use crate::parser::{self, ParseError, Segmentation};
 use crate::punctuation::Punctuation;
-use crate::ranking::{self, Scored};
-use crate::sentence::{self, Conversion, Interpolation, LanguageModel, NoLanguageModel, Personal};
+use crate::sentence::{self, Interpolation, LanguageModel, NoLanguageModel, Personal};
 use crate::shortcut;
 use crate::shuangpin::Scheme;
 
@@ -203,6 +202,15 @@ pub struct Engine {
 
     /// 双拼方案下 preedit 显示原始按键（如 `ljse`）还是展开成全拼（`lan'se`）。
     shuangpin_raw_preedit: bool,
+
+    /// 首码修复候选的位置, 0 表示关闭.
+    shuangpin_repair_position: usize,
+
+    /// 当前输入上下文的敲键时间和本段首码的快速接续状态.
+    key_timing: repair::KeyTiming,
+
+    /// 最近查询生成的修复候选, 只对相同作用域和候选生效.
+    repair_candidate: std::cell::RefCell<Option<repair::RepairCandidate>>,
 
     /// 注音模式开关，開著時緩衝區裡是注音大千鍵位，查詞前先解成拼音（見 [`crate::zhuyin`]）。
     zhuyin: bool,
@@ -352,6 +360,9 @@ impl Engine {
             fuzzy: FuzzyRules::default(),
             shuangpin: None,
             shuangpin_raw_preedit: false,
+            shuangpin_repair_position: 1,
+            key_timing: repair::KeyTiming::default(),
+            repair_candidate: std::cell::RefCell::new(None),
             zhuyin: false,
             code: None,
             phonetic: true,

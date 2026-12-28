@@ -11,6 +11,9 @@ pub struct EngineSession {
     /// 拼音与光标位置。
     composition: Composition,
 
+    /// 敲键时间与本段首码的快速接续状态, 不跨输入上下文共享.
+    key_timing: super::repair::KeyTiming,
+
     /// 当前中英文模式。
     english_mode: bool,
 
@@ -59,6 +62,7 @@ impl Engine {
     /// 异步结果与查询缓存不跨上下文复用，用户词频和词库仍是进程内唯一实例。
     pub fn swap_session(&mut self, session: &mut EngineSession) {
         std::mem::swap(&mut self.composition, &mut session.composition);
+        std::mem::swap(&mut self.key_timing, &mut session.key_timing);
         std::mem::swap(&mut self.english_mode, &mut session.english_mode);
         std::mem::swap(&mut self.punctuation, &mut session.punctuation);
         std::mem::swap(&mut self.recent_commits, &mut session.recent_commits);
@@ -84,6 +88,7 @@ impl Engine {
         std::mem::swap(&mut self.chain, &mut session.chain);
         self.forget_span_cache();
         *self.correction_cache.borrow_mut() = None;
+        *self.repair_candidate.borrow_mut() = None;
         *self.last_query.borrow_mut() = None;
     }
 }
@@ -93,6 +98,7 @@ impl EngineSession {
     pub fn discard_input(&mut self) {
         self.pending.clear();
         self.composition.clear();
+        self.key_timing = super::repair::KeyTiming::default();
         self.english_mode = false;
         self.punctuation = Punctuation::default();
         self.recent_commits.clear();
@@ -114,6 +120,7 @@ impl Engine {
     pub fn discard_input(&mut self) {
         self.pending.clear();
         self.composition.clear();
+        self.key_timing = super::repair::KeyTiming::default();
         self.english_mode = false;
         self.punctuation = Punctuation::default();
         self.recent_commits.clear();
@@ -127,6 +134,7 @@ impl Engine {
         self.history.clear();
         self.chain = CommitChain::default();
         *self.correction_cache.borrow_mut() = None;
+        *self.repair_candidate.borrow_mut() = None;
         *self.last_query.borrow_mut() = None;
         self.forget_span_cache();
         self.traditional_map.borrow_mut().clear();

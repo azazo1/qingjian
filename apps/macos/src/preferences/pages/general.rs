@@ -3,6 +3,7 @@
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSButton, NSPopUpButton};
+use objc2_foundation::NSString;
 use qingjian_core::Language;
 use qingjian_platform::{Config, MAX_PAGE_SIZE, Scheme};
 
@@ -26,6 +27,10 @@ pub struct GeneralPage {
 
     /// 双拼模式下输入框保留原始输入按键。
     shuangpin_raw_preedit: Retained<NSButton>,
+
+    /// 首码修复关闭或固定候选位置.
+    shuangpin_repair_position: Retained<NSPopUpButton>,
+
     /// 五笔（86 版形码）；与拼音方案同时开着就是混输。
     wubi: Retained<NSButton>,
 
@@ -129,6 +134,19 @@ impl GeneralPage {
             layout,
             mtm,
             "勾上后双拼模式下输入框（光标处）显示敲击的英文字母，回车可直接上屏；候选窗口顶部的拼音行照旧显示解码全拼。",
+        );
+        let shuangpin_repair_position = row_popup(
+            layout,
+            mtm,
+            "双拼首码修复候选",
+            &qingjian_platform::GeneralConfig::default().shuangpin_repair_options(),
+            Setting::ShuangpinRepairPosition,
+            target,
+        );
+        note(
+            layout,
+            mtm,
+            "新段首码距上次敲键不足 500ms, 且前两码不能组成双拼时, 额外尝试跳过首码. 默认第 1 位, 可关闭; 位置不超过 5 和每页候选数的较小值.",
         );
         let wubi = checkbox(mtm, "五笔（86 版）", Setting::Wubi, target);
         row_checkbox(layout, &wubi);
@@ -288,6 +306,7 @@ impl GeneralPage {
             scheme,
             wubi,
             shuangpin_raw_preedit,
+            shuangpin_repair_position,
             traditional,
             english,
             emoji,
@@ -337,6 +356,17 @@ impl GeneralPage {
         set_checked(&self.wubi, general.wubi());
         set_checked(&self.shuangpin_raw_preedit, general.shuangpin_raw_preedit);
         self.shuangpin_raw_preedit
+            .setEnabled(general.scheme().is_shuangpin());
+        self.shuangpin_repair_position.removeAllItems();
+        for title in general.shuangpin_repair_options() {
+            self.shuangpin_repair_position
+                .addItemWithTitle(&NSString::from_str(&title));
+        }
+        select(
+            &self.shuangpin_repair_position,
+            Some(general.shuangpin_repair_position()),
+        );
+        self.shuangpin_repair_position
             .setEnabled(general.scheme().is_shuangpin());
         set_checked(&self.traditional, general.traditional);
         set_checked(&self.english, general.english_candidates);

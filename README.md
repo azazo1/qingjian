@@ -4,6 +4,9 @@
 
 ## 本仓库的改动
 
+- 双拼选词按已输入的音节消耗按键. 开启 `in/ing` 模糊音后, 小鹤 `lkgh` 选 `临港` 不再残留 `gh`, 只选 `临` 时仍保留 `gh`.
+- 双拼首码修复: 新段首码距上次敲键不足 500ms, 且前两码不能组成合法双拼时, 额外提供跳过首码的候选. 不看前文, 不限制元音, 选中后才消费首码. macOS / Windows 通用设置可关闭或指定候选位置, 默认第 1 位, 上限为 5 和每页候选数的较小值; Linux 使用同一配置项.
+
 这是自用 fork, `upstream` 指向 [qingjian-team/qingjian](https://github.com/qingjian-team/qingjian). 相对上游的改动都记在这里, 便于日后 merge upstream 时对照.
 
 - 候选排序改成接近万象拼音: 基础词库用万象 (CC BY 4.0, `just prepare-wanxiang` 临时 clone `azazo1/oh-my-rime` 的 `wanxiang` 分支到 `.tmp/` 再转成 `data/generated/dict.qj`, 本机有 Rime 时也可 `dict-convert wanxiang`; 不把 yaml 打进 git). CI 打包走同一条脚本, 不拉青简上游 `data-vN`. 排序按词库词频 `ln(1+freq)` 加用户学习; Rime 导入会去声调并跟 `import_tables`.

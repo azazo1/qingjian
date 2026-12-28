@@ -327,6 +327,7 @@ impl QingjianInputController {
         if self.in_login_window() {
             return false;
         }
+        host::with(|h| h.engine.note_key_event());
         let flags = event.modifierFlags();
         let (command, control, option, shift) = (
             flags.contains(NSEventModifierFlags::Command),

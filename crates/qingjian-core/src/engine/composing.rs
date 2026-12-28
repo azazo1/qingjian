@@ -74,6 +74,8 @@ impl Engine {
     /// 上次断开之后有过上屏才往输入日志记一条 `break`，连着失焦几次只记一次。
     /// 返回还没交给应用的已选词 (壳负责上屏, 见 [`pending`](super::pending)).
     pub fn break_chain(&mut self) -> String {
+        self.key_timing = super::repair::KeyTiming::default();
+        *self.repair_candidate.borrow_mut() = None;
         let pending = self.take_pending();
         self.chain.reset();
         self.recent_commits.clear();
@@ -183,6 +185,12 @@ impl Engine {
     }
 
     pub fn push(&mut self, c: char) {
+        self.key_timing
+            .push(self.composition.is_empty(), Instant::now());
+        if !self.composition.is_empty() && self.composition.cursor() == 0 {
+            self.key_timing.rapid_start = false;
+        }
+        *self.repair_candidate.borrow_mut() = None;
         if self.composition.is_empty() {
             // 新一段组句：从这一键起算耗时、翻页与重打
             self.composition_started = Some(Instant::now());
@@ -222,12 +230,17 @@ impl Engine {
         if self.undo_pending() {
             return true;
         }
+        if self.composition.cursor() <= 1 {
+            self.key_timing.rapid_start = false;
+        }
         self.composition.backspace()
     }
 
     /// 清掉这一段组句. 返回还没交给应用的已选词 (壳负责上屏, 见 [`pending`](super::pending)): 取消组句时
     /// 已经选中的字不该跟着消失.
     pub fn clear(&mut self) -> String {
+        self.key_timing.rapid_start = false;
+        *self.repair_candidate.borrow_mut() = None;
         let pending = self.take_pending();
         self.composition.clear();
         self.aux_code = None;
@@ -241,6 +254,9 @@ impl Engine {
 
     pub fn delete_forward(&mut self) -> bool {
         self.note_edit();
+        if self.composition.cursor() == 0 {
+            self.key_timing.rapid_start = false;
+        }
         self.composition.delete_forward()
     }
 
@@ -254,6 +270,9 @@ impl Engine {
         let plain =
             self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
         let len = unit_len_before(before, self.shuangpin.is_some(), plain);
+        if len == cursor {
+            self.key_timing.rapid_start = false;
+        }
         self.composition.delete_before_cursor(len)
     }
 
@@ -280,6 +299,7 @@ impl Engine {
     /// 删掉光标前的全部拼音（壳里 ⌘⌫），光标后的留着。光标在开头时返回 `false`。
     pub fn delete_to_start(&mut self) -> bool {
         self.note_edit();
+        self.key_timing.rapid_start = false;
         let cursor = self.composition.cursor();
         self.composition.delete_before_cursor(cursor)
     }
@@ -367,6 +387,8 @@ impl Engine {
     /// 用一段完整拼音替换当前缓冲区，供 CLI 和测试一次性喂入。
     /// 上一段延迟上屏的已选词一并丢弃：真实壳不会这样换段，这里只是把状态摆成「刚敲完这段拼音」。
     pub fn set_input(&mut self, input: &str) {
+        self.key_timing = super::repair::KeyTiming::default();
+        *self.repair_candidate.borrow_mut() = None;
         self.pending.clear();
         self.composition.clear();
         for c in input.chars() {

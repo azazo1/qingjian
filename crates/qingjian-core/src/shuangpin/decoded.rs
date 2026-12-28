@@ -85,6 +85,17 @@ impl Decoded {
         }
     }
 
+    /// 前 `count` 个音节在解码全拼中的结束位置. 音节间恰有一个 `'`, 与原始按键里的分隔符数量无关.
+    pub(crate) fn pinyin_len_for_syllables(&self, count: usize) -> usize {
+        if count == 0 {
+            return 0;
+        }
+        self.pinyin
+            .match_indices('\'')
+            .nth(count - 1)
+            .map_or(self.pinyin.len(), |(end, _)| end)
+    }
+
     /// [`Self::pinyin`] 开头 `pinyin_len` 个字节对应多少个键：整单元被盖住才算，紧跟其后的 `'` 一并算上。
     pub fn keys_for(&self, pinyin_len: usize) -> usize {
         let mut keys = 0;

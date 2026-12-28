@@ -2,6 +2,7 @@
 
 use super::alignment::Alignment;
 use super::annotation::AnnotationReport;
+use super::decoded::EngineDecoded;
 use super::input_log::{InputLogEntry, InputLogger, InputSource};
 use super::learning::Learner;
 use super::pending::PendingWord;
@@ -104,6 +105,8 @@ impl Engine {
             candidate_owned.text = simp.clone();
         }
         let candidate = &candidate_owned;
+        let repair = self.repaired_decoding(candidate);
+        let rapid_start = self.key_timing.rapid_start;
         // 整句不是一个词，不记词频；按路径上的词逐条记转移（喂个人 n-gram），路径要在拼音消耗前重算
         let sentence_words = (candidate.kind == CandidateKind::Sentence)
             .then(|| self.sentence_words(candidate))
@@ -116,7 +119,10 @@ impl Engine {
         // `split` 表示这次上屏接在同一段拼音里前一次上屏之后
         let split = self.chain.same_buffer();
         if !split {
-            let (_, key) = self.whole_scope();
+            let key = repair.as_ref().map_or_else(
+                || self.whole_scope().1,
+                |decoded| choice_key(decoded.pinyin(), decoded.pinyin().len()),
+            );
             self.chain.begin_buffer(key);
         }
         let mut typos = Vec::new();
@@ -184,6 +190,8 @@ impl Engine {
             }
         }
         self.composition.drain_prefix(consumed);
+        self.key_timing.rapid_start = false;
+        *self.repair_candidate.borrow_mut() = None;
         // 上屏即收尾：码段清空、回初始态（数字键与「标点先上屏」都走这里）
         self.aux_code = None;
         let buffer_left = !self.composition.is_empty();
@@ -268,6 +276,7 @@ impl Engine {
             self.pending.push(PendingWord {
                 text: outgoing,
                 keys: restore_keys,
+                rapid_start,
                 chain: chain_before,
                 commit,
             });
@@ -392,6 +401,10 @@ impl Engine {
         &self,
         candidate: &Candidate,
     ) -> Option<Vec<sentence::SentenceWord>> {
+        if let Some(decoded) = self.repaired_decoding(candidate) {
+            let conversion = self.convert_sentence(&decoded.segmentation()?.patterns(), false)?;
+            return (conversion.text == candidate.text).then_some(conversion.words);
+        }
         let scope = self.composition.scope();
         if self.decode(scope).is_none()
             && let Some(tail) = self.split_english_tail(scope)
@@ -434,13 +447,23 @@ impl Engine {
     }
 
     /// 候选消耗多少作用域字节，以及按输入串记学习用的键（候选覆盖的那段全拼字母）。
-    /// 纠错生效时按纠正后的拼音算，再按那处编辑换算回原串；双拼按解出的全拼算，再换算回键数。
+    /// 全拼纠错按编辑位置换算回原串. 双拼按查词时的音节边界换算回键数.
     pub(super) fn consumed_by(&self, candidate: &Candidate) -> (usize, String) {
         let keys = self.composition.scope();
-        if let Some(decoded) = self.decode(keys) {
-            let pinyin_len = self.align(decoded.pinyin(), &candidate.syllables).consumed;
+        let (decoded, skipped) = match self.repaired_decoding(candidate) {
+            Some(repaired) => (Some(EngineDecoded::Shuangpin(repaired)), 1),
+            None => (self.decode(keys), 0),
+        };
+        if let Some(decoded) = decoded {
+            let pinyin_len = match &decoded {
+                // 双拼每个音节对应一个解码单元. 按字母重对齐会把 ling'gang 的 ling 错拆成 lin + g.
+                EngineDecoded::Shuangpin(d) => {
+                    d.pinyin_len_for_syllables(candidate.syllables.len())
+                }
+                EngineDecoded::Zhuyin(d) => self.align(d.pinyin(), &candidate.syllables).consumed,
+            };
             return (
-                decoded.keys_for(pinyin_len),
+                skipped + decoded.keys_for(pinyin_len),
                 choice_key(decoded.pinyin(), pinyin_len),
             );
         }

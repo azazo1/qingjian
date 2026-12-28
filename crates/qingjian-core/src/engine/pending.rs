@@ -15,6 +15,9 @@ pub(super) struct PendingWord {
     /// 这次上屏吃掉的键: 拆回时原样还回缓冲区开头。
     pub keys: String,
 
+    /// 拆回原始首码时恢复该段的快速接续状态.
+    pub rapid_start: bool,
+
     /// 上屏前的上屏链: 拆回时整个恢复 (上一个词与段内词序列一起退回去)。
     pub chain: CommitChain,
 
@@ -55,6 +58,8 @@ impl Engine {
             return false;
         };
         self.composition.prepend(&word.keys);
+        self.key_timing.rapid_start = word.rapid_start;
+        *self.repair_candidate.borrow_mut() = None;
         self.chain = word.chain;
         let mut commit = word.commit;
         commit.erased = commit.chars;

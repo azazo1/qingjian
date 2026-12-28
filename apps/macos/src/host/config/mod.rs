@@ -26,6 +26,8 @@ impl Host {
         self.apply_scheme(config.general.scheme(), config.general.wubi());
         self.engine
             .set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
+        self.engine
+            .set_shuangpin_repair_position(config.general.shuangpin_repair_position());
         self.engine.set_learning(config.general.learning);
         logging::set_level(config.general.log_level);
         let (translation, translation_second) = config.shortcut.translation_keys();

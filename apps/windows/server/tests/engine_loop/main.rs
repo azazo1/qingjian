@@ -5,6 +5,7 @@ mod composing;
 mod english;
 mod learn_phrase;
 mod modes;
+mod repair;
 mod shortcuts;
 mod status;
 mod support;

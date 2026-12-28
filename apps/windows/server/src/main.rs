@@ -176,6 +176,7 @@ fn main() {
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_shift_letter_compose(config.general.shift_letter.compose());
     engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
+    engine.set_shuangpin_repair_position(config.general.shuangpin_repair_position());
     engine.log_session(env!("CARGO_PKG_VERSION"), "windows");
     let router_config = RouterConfig::from(&config);
     let mut router = Router::new(engine, router_config.clone());

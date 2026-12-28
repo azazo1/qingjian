@@ -105,6 +105,9 @@ pub struct GeneralConfig {
     /// 缺省关（展开成全拼音节）；常在双拼中打英文词或需要核对按键的人可打开。
     pub shuangpin_raw_preedit: bool,
 
+    /// 双拼首码修复候选的位置: 0 关闭, 默认 1, 上限为 5 与每页候选数的较小值.
+    pub shuangpin_repair_position: usize,
+
     /// 形码侧方案：空串为关，`wubi86` 为五笔（86 版）。**与拼音同时开着就是混输**，见 [`Self::mixed`]。
     pub wubi: String,
 
@@ -156,6 +159,7 @@ impl Default for GeneralConfig {
             aux_code_keep_empty: true,
             scheme: String::new(),
             shuangpin_raw_preedit: false,
+            shuangpin_repair_position: 1,
             wubi: String::new(),
             shuangpin: None,
             zhuyin: None,
@@ -258,6 +262,24 @@ impl GeneralConfig {
         }
     }
 
+    /// 首码修复可放置的最大位置.
+    pub fn shuangpin_repair_max_position(&self) -> usize {
+        self.page_size().min(5)
+    }
+
+    /// 0 保留关闭语义, 其他值限制到当前页允许的位置.
+    pub fn shuangpin_repair_position(&self) -> usize {
+        self.shuangpin_repair_position
+            .min(self.shuangpin_repair_max_position())
+    }
+
+    /// 首码修复设置的下拉选项, 下标直接对应存储值.
+    pub fn shuangpin_repair_options(&self) -> Vec<String> {
+        std::iter::once("关闭".to_owned())
+            .chain((1..=self.shuangpin_repair_max_position()).map(|n| format!("第 {n} 位")))
+            .collect()
+    }
+
     /// 夹到合法范围的每页候选数。
     pub fn page_size(&self) -> usize {
         self.page_size.clamp(1, MAX_PAGE_SIZE)
@@ -284,6 +306,21 @@ impl GeneralConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repair_position_defaults_to_first_and_tracks_page_size() {
+        let mut general: GeneralConfig = toml::from_str("").unwrap();
+        assert_eq!(general.shuangpin_repair_position(), 1);
+        general.shuangpin_repair_position = 9;
+        assert_eq!(general.shuangpin_repair_position(), 5);
+        general.page_size = 3;
+        assert_eq!(general.shuangpin_repair_position(), 3);
+        assert_eq!(general.shuangpin_repair_options().len(), 4);
+        general.shuangpin_repair_position = 0;
+        assert_eq!(general.shuangpin_repair_position(), 0);
+        let restored: GeneralConfig = toml::from_str(&toml::to_string(&general).unwrap()).unwrap();
+        assert_eq!(restored.shuangpin_repair_position(), 0);
+    }
 
     #[test]
     fn horizontal_grid_is_off_unless_switched_on() {

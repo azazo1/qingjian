@@ -23,6 +23,9 @@ impl Router {
             }
             ClientMessage::Key { session, event } if self.sessions.contains_key(&session) => {
                 self.ensure_focus(session);
+                if !event.release {
+                    self.engine.note_key_event();
+                }
                 self.notice = None;
                 let (commit, outcome) = match self.apply_key(&event) {
                     Effect::Changed(commit) => {

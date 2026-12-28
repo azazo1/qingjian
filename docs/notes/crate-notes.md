@@ -24,10 +24,13 @@ TSV 解析、查询与生成工具把 `lue` / `nue` 统一成 `lve` / `nve`。
 
 ## crates/qingjian-core
 
+双拼首码修复在 `engine/repair/`: 壳每次按键按下调用 `Engine::note_key_event`, `push` 在空缓冲区接收首码时固定快速接续状态, 阈值为严格小于 500ms. 不看前文内容, 后续按键不改变本段状态. 首对码不合法时, 对跳过首码的输入复用拼音查询, 取第一条中文候选插入原列表, 按目标之前的非自定义短语格数定位, 自定义短语固定位置优先, 冲突时修复项向后顺延; 修复来源另存, 只有匹配该来源的候选才额外消费首码. 词频选择按修复后的全拼记, 不把首码丢失记成全拼音节敲错. 延迟上屏的撤销同时恢复首码和快速接续状态, 会话切换隔离时间记录, `set_input` 视为独立输入. `[general] shuangpin_repair_position` 默认 1, 0 关闭, 平台限制到 `min(5, page_size)`; macOS / Windows 提供下拉并热加载, Linux 启动时应用.
+
 模块：`composition`（缓冲区与光标；中文模式下 Shift+字母按小写进 `buffer` 参与匹配、大写记在 `shifted`，`typed_text` 还原后用于原样上屏）/ `parser` / `correction`（拼写纠错：整段一处编辑的候选纠正 + `typo` 音节级敲错变体表，后者进整句词图当带代价的边）/
 `candidate` / `ranking` / `shortcut` / `sentence` / `fuzzy` / `shuangpin`（双拼：七套方案键位表、键 → 全拼解码与消耗换算）/ `zhuyin`（大千注音：键 → 注音符号 → 拼音，`[general] zhuyin` 开关，声调只判音节完整不进查询）/ `emoji` /
 `english`（英文模式候选）/ `engine`（`query::EnglishTail`：句末英文词并入整句，`woxiangxuehaorust` → 我想学好rust，尾段也像拼音时按分数与拼音读法比）。
 拼音与注音的词级查询统一用 `lookup_exact_all`, 匹配每种切分已开始的音节. 末音节可以按前缀匹配. 逐段选词只取在首选切分边界结束的前缀, 选中后消耗对应按键.
+双拼选词时, `Engine::consumed_by` 按候选音节数取解码全拼的前缀, 用同一前缀换算原始按键数和学习键. 模糊音不改变音节边界, 例如 `ling'gang` 选 `临港` 仍按 `linggang` 学习. 首码修复额外消耗跳过的首码, 不计入学习键.
 辅码（`engine/aux_code.rs`）：`Engine.aux_code: Option<String>` 是码段（`None` 拼音态，`Some("")` 刚触发或删空停在辅码态——`Engine.aux_keep_empty`，配置 `[general] aux_code_keep_empty` 缺省开），
 不进 `Composition`；`aux_trigger`（配的触发键 + 光标在段尾 + 作用域能完整切分 + 双拼韵母键优先）、`enter_aux`、
 `push_aux_code`（只收 a-z）、`clear_aux`；退格在辅码态内部分派（删码；删空按 `aux_keep_empty` 停在辅码态或回拼音态，空码段再退格退出），`commit_with` / `take_raw` /
