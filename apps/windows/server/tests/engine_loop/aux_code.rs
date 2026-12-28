@@ -8,9 +8,13 @@ use qingjian_platform::Config;
 use qingjian_platform::protocol::PreeditKind;
 use qingjian_windows_server::dispatch::DataDirs;
 
-use super::support::*;
+use super::support::{
+    AssemblySpec, ClientMessage, KeyOutcome, Language, PathBuf, RecordingCandidates, Router,
+    RouterConfig, SESSION, assembly, candidate_texts, function_key, letter, open_session, preedit,
+    press, punct, rect, router, type_letters,
+};
 
-/// 装了辅码码表的 Router：`kaifa` 之后敲触发键进辅码态、`k` 筛到 开发。
+/// `kaifa` 的辅码与 Core 测试一致: `kf` 精确匹配开发, 前缀匹配开饭.
 /// 码表由 Core 的 [`AuxCodeLookup`] 注入；辅码总闸缺省关，这里显式打开。
 fn router_with_aux(config: RouterConfig) -> Router {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -25,7 +29,7 @@ fn router_with_aux(config: RouterConfig) -> Router {
     let table: Arc<dyn AuxCodeLookup> = Arc::new(
         AuxCodeTable::from_pairs([
             ("开发".to_owned(), "kf".to_owned()),
-            ("开发者".to_owned(), "kfz".to_owned()),
+            ("开饭".to_owned(), "kfz".to_owned()),
             ("开".to_owned(), "kh".to_owned()),
         ])
         .unwrap(),
@@ -51,14 +55,14 @@ fn aux_router() -> Router {
 fn aux_trigger_filters_candidates_and_marks_the_code_segment() {
     let mut router = aux_router();
     let (_, _, frame) = type_letters(&mut router, "kaifa");
-    let before = candidate_texts(&frame).len();
-    assert!(before > 1);
+    let before = candidate_texts(&frame);
+    assert!(before.len() > 1 && before.contains(&"开放"));
 
     let (outcome, committed, frame) = press(&mut router, letter(';'));
     assert_eq!(outcome, KeyOutcome::Consumed);
     assert!(committed.is_none());
     assert_eq!(preedit(&frame), "kai'fa;");
-    assert_eq!(candidate_texts(&frame).len(), before);
+    assert_eq!(candidate_texts(&frame), before);
     assert!(!frame.preedit.iter().any(|s| s.kind == PreeditKind::AuxCode));
 
     let (_, _, frame) = press(&mut router, letter('k'));
@@ -70,11 +74,11 @@ fn aux_trigger_filters_candidates_and_marks_the_code_segment() {
         .expect("code segment rides the frame");
     assert_eq!(segment.text, "k");
     assert!(candidate_texts(&frame).contains(&"开发"));
-    assert!(candidate_texts(&frame).contains(&"开发者"));
+    assert!(candidate_texts(&frame).contains(&"开饭"));
     assert!(!candidate_texts(&frame).contains(&"开放"));
 
     let (_, _, frame) = press(&mut router, letter('f'));
-    assert_eq!(candidate_texts(&frame)[0], "开发");
+    assert_eq!(candidate_texts(&frame), ["开发", "开饭"]);
     assert_eq!(frame.candidates.items[0].aux_code.as_deref(), Some("kf"));
 
     let (_, _, frame) = press(&mut router, letter('q'));
@@ -86,10 +90,10 @@ fn aux_trigger_filters_candidates_and_marks_the_code_segment() {
     press(&mut router, function_key(0x08));
     let (_, _, frame) = press(&mut router, function_key(0x08));
     assert_eq!(preedit(&frame), "kai'fa;");
-    assert_eq!(candidate_texts(&frame).len(), before);
+    assert_eq!(candidate_texts(&frame), before);
     let (_, _, frame) = press(&mut router, function_key(0x08));
     assert_eq!(preedit(&frame), "kai'fa");
-    assert_eq!(candidate_texts(&frame).len(), before);
+    assert_eq!(candidate_texts(&frame), before);
 }
 
 /// `[general] aux_code_key` 换成 `/`：`;` 不再是触发键，`/` 才是。
@@ -137,7 +141,8 @@ fn an_empty_filter_swallows_space_and_punctuation() {
     let mut router = aux_router();
     type_letters(&mut router, "kaifa");
     press(&mut router, letter(';'));
-    press(&mut router, letter('k'));
+    let (_, _, frame) = press(&mut router, letter('k'));
+    let first = &frame.candidates.items[0].text;
     let (_, _, frame) = press(&mut router, letter('q'));
     assert!(frame.candidates.items.is_empty());
 
@@ -155,15 +160,7 @@ fn an_empty_filter_swallows_space_and_punctuation() {
 
     press(&mut router, function_key(0x08));
     let (_, committed, frame) = press(&mut router, punct(','));
-    let committed = committed.expect("有候选时标点该先上屏高亮候选");
-    assert!(
-        committed.starts_with("开发"),
-        "上屏的是筛出来的候选：{committed}"
-    );
-    assert!(
-        committed.ends_with('，'),
-        "按组句外标点语义转全角：{committed}"
-    );
+    assert_eq!(committed, Some(format!("{first}，")));
     assert!(frame.candidates.items.is_empty());
 }
 

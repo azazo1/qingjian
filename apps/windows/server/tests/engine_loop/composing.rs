@@ -1,6 +1,12 @@
 //! 中文组句：出候选、选词、上屏、翻页键、直输段、失焦与学习落盘。
 
-use crate::support::*;
+use crate::support::{
+    AssemblySpec, ClientMessage, Frame, KeyEvent, KeyModifiers, KeyOutcome, Language,
+    PROTOCOL_VERSION, PathBuf, PreeditMode, RecordingCandidates, Router, RouterConfig, SESSION,
+    Scheme, ServerMessage, SessionId, ShuangpinScheme, assembly, digit, function_key, key_result,
+    letter, letter_with, preedit, press, punct, rect, router, router_with, type_for_paging,
+    type_letters,
+};
 
 #[test]
 fn typing_pinyin_shows_candidates() {
@@ -172,8 +178,7 @@ fn page_keys_follow_config() {
         page_keys: (',', '.'),
         ..RouterConfig::default()
     });
-    let (_, _, frame) = type_letters(&mut router, "ni");
-    assert!(frame.page_count > 1, "样例词库里 ni 应不止一个候选");
+    let frame = type_for_paging(&mut router);
     assert_eq!(frame.page, 0);
 
     let key = |router: &mut Router, c| {
@@ -204,15 +209,14 @@ fn minus_equals_page_keys_preserve_expression_input() {
         page_keys: ('-', '='),
         ..RouterConfig::default()
     });
-    let (_, _, frame) = type_letters(&mut router, "ni");
-    assert!(frame.page_count > 1);
+    let original = preedit(&type_for_paging(&mut router));
     let (outcome, commit, frame) = press(&mut router, punct('='));
     assert_eq!((outcome, commit), (KeyOutcome::Consumed, None));
     assert_eq!(frame.page, 1);
-    assert_eq!(preedit(&frame), "ni");
+    assert_eq!(preedit(&frame), original);
     let (_, _, frame) = press(&mut router, punct('-'));
     assert_eq!(frame.page, 0);
-    assert_eq!(preedit(&frame), "ni");
+    assert_eq!(preedit(&frame), original);
     press(&mut router, KeyEvent::new(0x1B, None, Default::default()));
 
     type_letters(&mut router, "v");

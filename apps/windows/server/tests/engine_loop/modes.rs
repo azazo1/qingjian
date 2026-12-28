@@ -1,6 +1,11 @@
 //! 标点全半角、表达式模式、问字模式。
 
-use crate::support::*;
+use crate::support::{
+    CAPS, ClientMessage, ENGLISH, Frame, KeyEvent, KeyOutcome, RouterConfig, SESSION, SHIFT,
+    Scheme, ShuangpinScheme, StatusEvent, candidate_texts, digit, digit_with, function_key,
+    letter_with, preedit, press, punct, router, router_asking, router_asking_with, router_with,
+    type_english, type_for_paging, type_letters,
+};
 
 #[test]
 fn chinese_punctuation_is_full_width_only_when_not_composing() {
@@ -384,8 +389,9 @@ fn punctuation_first_leaves_the_page_keys_paging() {
         page_size: 1,
         ..RouterConfig::default()
     });
-    let (_, _, frame) = type_letters(&mut router, "ni");
+    let frame = type_for_paging(&mut router);
     let start = frame.page;
+    let first = &frame.candidates.items[0].text;
     let (outcome, commit, frame) = press(&mut router, punct('.'));
     assert_eq!(
         (outcome, commit),
@@ -398,7 +404,7 @@ fn punctuation_first_leaves_the_page_keys_paging() {
     assert_eq!(frame.page, start, "`,` 是翻页键时应翻回上一页");
     // 不是翻页键的标点照旧：先上屏高亮候选，再补上标点（全拼下 `;` 就是普通标点，不是 ing 键）
     let (_, commit, _) = press(&mut router, punct(';'));
-    assert_eq!(commit.as_deref(), Some("你；"));
+    assert_eq!(commit, Some(format!("{first}；")));
 }
 
 /// `punctuation_first` 开着时双拼的 `;` 仍是 ing 韵母键，不能被标点分支抢去上屏候选。

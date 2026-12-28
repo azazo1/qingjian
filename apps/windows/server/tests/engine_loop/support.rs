@@ -228,6 +228,13 @@ pub fn type_letters(router: &mut Router, text: &str) -> (KeyOutcome, Option<Stri
     last.expect("typed at least one letter")
 }
 
+/// 样例词库中 `shi` 有多个同音单字, 每页一条时无需靠长词补全就能翻页.
+pub fn type_for_paging(router: &mut Router) -> Frame {
+    let (_, _, frame) = type_letters(router, "shi");
+    assert!(frame.page_count > 1, "翻页测试需要至少两页候选");
+    frame
+}
+
 pub fn preedit(frame: &Frame) -> String {
     frame.preedit.iter().map(|s| s.text.as_str()).collect()
 }
